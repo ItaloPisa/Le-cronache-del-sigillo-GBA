@@ -1,0 +1,34 @@
+name: Build GBA ROM
+
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install devkitARM and libtonc
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential wget bzip2
+          wget -q https://apt.devkitpro.org/install-devkitpro-pacman
+          chmod +x ./install-devkitpro-pacman
+          sudo ./install-devkitpro-pacman
+          sudo dkp-pacman -Syu --noconfirm gba-dev
+
+      - name: Compile ROM
+        run: |
+          export DEVKITPRO=/opt/devkitpro
+          export DEVKITARM=/opt/devkitpro/devkitARM
+          make -j2
+
+      - name: Upload GBA ROM artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: cronache-sigillo-gba
+          path: cronache_sigillo.gba
