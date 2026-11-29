@@ -16,12 +16,33 @@ jobs:
       - name: Install ARM toolchain and build tools
         run: |
           sudo apt-get update
-          sudo apt-get install -y build-essential make gcc-arm-none-eabi binutils-arm-none-eabi libnewlib-arm-none-eabi
-          sudo mkdir -p /opt/devkitpro/devkitARM/bin /opt/devkitpro/devkitARM/arm-none-eabi/lib /opt/devkitpro/libtonc/lib /opt/devkitpro/libtonc/include
+          sudo apt-get install -y build-essential make gcc-arm-none-eabi binutils-arm-none-eabi libnewlib-arm-none-eabi python3
+          sudo mkdir -p /opt/devkitpro/devkitARM/bin /opt/devkitpro/devkitARM/arm-none-eabi/lib /opt/devkitpro/libtonc/lib /opt/devkitpro/libtonc/include /opt/devkitpro/tools/bin
 
           for tool in /usr/bin/arm-none-eabi-*; do
             sudo ln -sf "$tool" "/opt/devkitpro/devkitARM/bin/$(basename "$tool")"
           done
+
+          cat << 'EOF' | sudo tee /opt/devkitpro/tools/bin/gbafix > /dev/null
+          #!/usr/bin/env python3
+          import sys
+
+          if len(sys.argv) < 2:
+              sys.exit(1)
+
+          path = sys.argv[1]
+          with open(path, "r+b") as f:
+              data = bytearray(f.read())
+              if len(data) >= 0xBE:
+                  total = 0
+                  for offset in range(0xA0, 0xBD):
+                      total += data[offset]
+                  chk = (-(0x19 + total)) & 0xFF
+                  data[0xBD] = chk
+                  f.seek(0)
+                  f.write(data)
+          EOF
+          sudo chmod +x /opt/devkitpro/tools/bin/gbafix
 
           cat << 'EOF' > /tmp/syscalls_gba.c
           #include <sys/stat.h>
@@ -75,11 +96,9 @@ jobs:
           export DEVKITPRO=/opt/devkitpro
           export DEVKITARM=/opt/devkitpro/devkitARM
           export LIBRARY_PATH=/opt/devkitpro/devkitARM/arm-none-eabi/lib:/opt/devkitpro/libtonc/lib
-          find . -maxdepth 3 -name "*.c"
           make LDFLAGS="-L/opt/devkitpro/libtonc/lib -Wl,--start-group -ltonc -lnosys -lc -lm -Wl,--end-group"
 
       - name: Upload GBA ROM artifact
-        if: always()
         uses: actions/upload-artifact@v4
         with:
           name: cronache-del-sigillo-gba
