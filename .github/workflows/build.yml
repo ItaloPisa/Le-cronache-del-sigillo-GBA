@@ -18,40 +18,10 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y build-essential make gcc-arm-none-eabi binutils-arm-none-eabi libnewlib-arm-none-eabi
           sudo mkdir -p /opt/devkitpro/devkitARM/bin /opt/devkitpro/devkitARM/arm-none-eabi/lib /opt/devkitpro/libtonc/lib /opt/devkitpro/libtonc/include
+
           for tool in /usr/bin/arm-none-eabi-*; do
             sudo ln -sf "$tool" "/opt/devkitpro/devkitARM/bin/$(basename "$tool")"
           done
-
-          cat << 'EOF' > /tmp/gba.specs
-          %rename link old_link
-
-          *link:
-          %(old_link) -T gba_cart.ld%s
-          EOF
-
-          cat << 'EOF' > /tmp/gba_cart.ld
-          ENTRY(_start)
-          MEMORY
-          {
-            ewram (rwx) : ORIGIN = 0x02000000, LENGTH = 256K
-            iwram (rwx) : ORIGIN = 0x03000000, LENGTH = 32K
-            rom (rx)    : ORIGIN = 0x08000000, LENGTH = 32M
-          }
-          SECTIONS
-          {
-            .text : {
-              *(.text*)
-              *(.rodata*)
-            } > rom
-            .data : {
-              *(.data*)
-            } > ewram AT > rom
-            .bss : {
-              *(.bss*)
-              *(COMMON)
-            } > iwram
-          }
-          EOF
 
           cat << 'EOF' > /tmp/syscalls_gba.c
           #include <sys/stat.h>
@@ -85,16 +55,47 @@ jobs:
 
           arm-none-eabi-gcc -mthumb -mthumb-interwork -mcpu=arm7tdmi -c /tmp/syscalls_gba.c -o /tmp/syscalls_gba.o
           arm-none-eabi-ar rcs /opt/devkitpro/libtonc/lib/libtonc.a /tmp/syscalls_gba.o
+          arm-none-eabi-ar rcs /opt/devkitpro/libtonc/lib/libnosys.a /tmp/syscalls_gba.o
 
-          for dir in $(arm-none-eabi-gcc -print-search-dirs | sed -n 's/^libraries: =//p' | tr ':' '\n'); do
+          cat << 'EOF' > /tmp/gba.specs
+          %rename link old_link
+
+          *link:
+          %(old_link) -T gba_cart.ld%s --start-group -ltonc -lnosys -lc -lm --end-group
+          EOF
+
+          cat << 'EOF' > /tmp/gba_cart.ld
+          ENTRY(_start)
+          MEMORY
+          {
+            ewram (rwx) : ORIGIN = 0x02000000, LENGTH = 256K
+            iwram (rwx) : ORIGIN = 0x03000000, LENGTH = 32K
+            rom (rx)    : ORIGIN = 0x08000000, LENGTH = 32M
+          }
+          SECTIONS
+          {
+            .text : {
+              *(.text*)
+              *(.rodata*)
+            } > rom
+            .data : {
+              *(.data*)
+            } > ewram AT > rom
+            .bss : {
+              *(.bss*)
+              *(COMMON)
+            } > iwram
+          }
+          EOF
+
+          for dir in $(arm-none-eabi-gcc -mthumb -mthumb-interwork -mcpu=arm7tdmi -print-search-dirs | sed -n 's/^libraries: =//p' | tr ':' '\n'); do
             if [ -n "$dir" ]; then
               sudo mkdir -p "$dir"
               sudo cp /tmp/gba.specs "$dir/gba.specs"
               sudo cp /tmp/gba_cart.ld "$dir/gba_cart.ld"
+              sudo cp /tmp/syscalls_gba.o "$dir/syscalls_gba.o"
             fi
           done
-          sudo cp /tmp/gba.specs /opt/devkitpro/devkitARM/arm-none-eabi/lib/gba.specs
-          sudo cp /tmp/gba_cart.ld /opt/devkitpro/devkitARM/arm-none-eabi/lib/gba_cart.ld
 
       - name: Build ROM
         run: |
