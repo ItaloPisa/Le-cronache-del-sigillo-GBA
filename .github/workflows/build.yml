@@ -15,17 +15,22 @@ jobs:
       - name: Install build tools
         run: |
           sudo apt-get update
-          sudo apt-get install -y build-essential make
+          sudo apt-get install -y build-essential make curl xz bzip2
 
-      - name: Setup devkitPro (devkitARM and libtonc)
-        uses: devkitpro/setup-devkitpro@v1
-        with:
-          packages: devkitarm libtonc gba-dev
+      - name: Install devkitARM and libtonc
+        run: |
+          sudo mkdir -p /opt/devkitpro
+          curl -fSL -A "Mozilla/5.0" "https://sourceforge.net/projects/devkitpro/files/devkitARM/devkitARM_r64-1/devkitarm-r64-1-x86_64-linux.tar.xz/download" -o /tmp/devkitarm.tar.xz
+          sudo tar -xJf /tmp/devkitarm.tar.xz -C /opt/devkitpro
+          curl -fSL -A "Mozilla/5.0" "https://sourceforge.net/projects/devkitpro/files/libtonc/1.4.2/libtonc-1.4.2.tar.bz2/download" -o /tmp/libtonc.tar.bz2
+          sudo mkdir -p /opt/devkitpro/libtonc
+          sudo tar -xjf /tmp/libtonc.tar.bz2 -C /opt/devkitpro/libtonc
 
       - name: Build ROM
         run: |
           export DEVKITPRO=/opt/devkitpro
           export DEVKITARM=/opt/devkitpro/devkitARM
+          export LIBTONC=/opt/devkitpro/libtonc
           make
 
       - name: Upload GBA ROM artifact
