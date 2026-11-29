@@ -2,7 +2,8 @@ name: Build GBA ROM
 
 on:
   push:
-    branches: [ "main" ]
+    branches:
+      - main
   workflow_dispatch:
 
 jobs:
@@ -20,12 +21,12 @@ jobs:
           for tool in /usr/bin/arm-none-eabi-*; do
             sudo ln -sf "$tool" "/opt/devkitpro/devkitARM/bin/$(basename "$tool")"
           done
-          cat << 'EOF' | sudo tee /opt/devkitpro/devkitARM/arm-none-eabi/lib/gba.specs > /dev/null
-%rename link old_link
+          sudo tee /opt/devkitpro/devkitARM/arm-none-eabi/lib/gba.specs > /dev/null << 'EOF'
+          %rename link old_link
 
-*link:
-%(old_link) -T gba_cart.ld%s
-EOF
+          *link:
+          %(old_link) -T gba_cart.ld%s
+          EOF
           arm-none-eabi-ar rcs /opt/devkitpro/libtonc/lib/libtonc.a
 
       - name: Build ROM
