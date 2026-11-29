@@ -51,51 +51,17 @@ jobs:
           arm-none-eabi-ar rcs /opt/devkitpro/libtonc/lib/libtonc.a /tmp/syscalls_gba.o
           arm-none-eabi-ar rcs /opt/devkitpro/libtonc/lib/libnosys.a /tmp/syscalls_gba.o
 
-          cat << 'EOF' > /tmp/gba.specs
-          %rename link old_link
-
-          *link:
-          %(old_link) -T gba_cart.ld%s --start-group -ltonc -lnosys -lc -lm --end-group
-          EOF
-
-          cat << 'EOF' > /tmp/gba_cart.ld
-          ENTRY(_start)
-          MEMORY
-          {
-            ewram (rwx) : ORIGIN = 0x02000000, LENGTH = 256K
-            iwram (rwx) : ORIGIN = 0x03000000, LENGTH = 32K
-            rom (rx)    : ORIGIN = 0x08000000, LENGTH = 32M
-          }
-          SECTIONS
-          {
-            .text : {
-              *(.text*)
-              *(.rodata*)
-            } > rom
-            .data : {
-              __data_start__ = .;
-              *(.data*)
-              __data_end__ = .;
-            } > ewram AT > rom
-            .bss (NOLOAD) : {
-              . = ALIGN(4);
-              __bss_start__ = .;
-              *(.bss*)
-              *(COMMON)
-              . = ALIGN(4);
-              __bss_end__ = .;
-              end = .;
-              __end__ = .;
-            } > iwram
-          }
-          EOF
-
           for dir in $(arm-none-eabi-gcc -mthumb -mthumb-interwork -mcpu=arm7tdmi -print-search-dirs | sed -n 's/^libraries: =//p' | tr ':' '\n'); do
             if [ -n "$dir" ]; then
               sudo mkdir -p "$dir"
-              sudo cp /tmp/gba.specs "$dir/gba.specs"
-              sudo cp /tmp/gba_cart.ld "$dir/gba_cart.ld"
+              sudo cp /opt/devkitpro/libtonc/lib/libnosys.a "$dir/libnosys.a"
               sudo cp /tmp/syscalls_gba.o "$dir/syscalls_gba.o"
+            fi
+          done
+
+          for multidir in /usr/lib/arm-none-eabi/lib/thumb/nofp /usr/lib/gcc/arm-none-eabi/*/thumb/nofp; do
+            if [ -d "$multidir" ]; then
+              sudo cp /opt/devkitpro/libtonc/lib/libnosys.a "$multidir/libnosys.a"
             fi
           done
 
@@ -104,7 +70,7 @@ jobs:
           export DEVKITPRO=/opt/devkitpro
           export DEVKITARM=/opt/devkitpro/devkitARM
           export LIBRARY_PATH=/opt/devkitpro/devkitARM/arm-none-eabi/lib:/opt/devkitpro/libtonc/lib
-          make
+          make LDFLAGS="-L/opt/devkitpro/libtonc/lib -Wl,--start-group -ltonc -lnosys -lc -lm -Wl,--end-group"
 
       - name: Upload GBA ROM artifact
         if: always()
