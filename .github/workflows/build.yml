@@ -27,12 +27,6 @@ jobs:
           #include <sys/stat.h>
           #include <errno.h>
 
-          void _start(void) {
-            extern int main(void);
-            main();
-            while (1) {}
-          }
-
           int _close(int file) { (void)file; errno = EBADF; return -1; }
           int _lseek(int file, int ptr, int dir) { (void)file; (void)ptr; (void)dir; return 0; }
           int _read(int file, char *ptr, int len) { (void)file; (void)ptr; (void)len; return 0; }
@@ -43,10 +37,10 @@ jobs:
           int _getpid(void) { return 1; }
           void _exit(int status) { (void)status; while (1) {} }
           void *_sbrk(int incr) {
-            extern char __end__;
+            extern char __bss_end__;
             static char *heap_end = 0;
             char *prev_heap_end;
-            if (heap_end == 0) heap_end = &__end__;
+            if (heap_end == 0) heap_end = &__bss_end__;
             prev_heap_end = heap_end;
             heap_end += incr;
             return (void *)prev_heap_end;
@@ -79,11 +73,19 @@ jobs:
               *(.rodata*)
             } > rom
             .data : {
+              __data_start__ = .;
               *(.data*)
+              __data_end__ = .;
             } > ewram AT > rom
-            .bss : {
+            .bss (NOLOAD) : {
+              . = ALIGN(4);
+              __bss_start__ = .;
               *(.bss*)
               *(COMMON)
+              . = ALIGN(4);
+              __bss_end__ = .;
+              end = .;
+              __end__ = .;
             } > iwram
           }
           EOF
@@ -103,3 +105,10 @@ jobs:
           export DEVKITARM=/opt/devkitpro/devkitARM
           export LIBRARY_PATH=/opt/devkitpro/devkitARM/arm-none-eabi/lib:/opt/devkitpro/libtonc/lib
           make
+
+      - name: Upload GBA ROM artifact
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: cronache-del-sigillo-gba
+          path: "*.gba"
