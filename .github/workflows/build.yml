@@ -2,7 +2,7 @@ name: Build GBA ROM
 
 on:
   push:
-    branches: [ main ]
+    branches: [ "main" ]
   workflow_dispatch:
 
 jobs:
@@ -12,23 +12,27 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Install devkitARM and libtonc
+      - name: Install devkitPro pacman
         run: |
           sudo apt-get update
-          sudo apt-get install -y build-essential wget bzip2
-          wget -q https://apt.devkitpro.org/install-devkitpro-pacman
-          chmod +x ./install-devkitpro-pacman
-          sudo ./install-devkitpro-pacman
-          sudo dkp-pacman -Syu --noconfirm gba-dev
+          sudo apt-get install -y wget gdebi-core
+          wget -O /tmp/devkitpro-pacman.deb https://apt.devkitpro.org/install-devkitpro-pacman
+          sudo apt-get install -y /tmp/devkitpro-pacman.deb || sudo dpkg -i /tmp/devkitpro-pacman.deb
+          sudo apt-get install -f -y
 
-      - name: Compile ROM
+      - name: Install devkitARM and libtonc
+        run: |
+          sudo dkp-pacman -Syu --noconfirm
+          sudo dkp-pacman -S --noconfirm gba-dev libtonc
+
+      - name: Build ROM
         run: |
           export DEVKITPRO=/opt/devkitpro
           export DEVKITARM=/opt/devkitpro/devkitARM
-          make -j2
+          make
 
       - name: Upload GBA ROM artifact
         uses: actions/upload-artifact@v4
         with:
-          name: cronache-sigillo-gba
-          path: cronache_sigillo.gba
+          name: cronache-del-sigillo-gba
+          path: "*.gba"
