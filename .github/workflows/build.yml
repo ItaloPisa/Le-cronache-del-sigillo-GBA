@@ -15,8 +15,9 @@ jobs:
       - name: Install devkitPro pacman
         run: |
           sudo apt-get update
-          sudo apt-get install -y wget gdebi-core
-          wget -O /tmp/devkitpro-pacman.deb https://apt.devkitpro.org/install-devkitpro-pacman
+          sudo apt-get install -y curl wget gdebi-core
+          curl -fSL -A "Mozilla/5.0 (X11; Linux x86_64)" "https://apt.devkitpro.org/install-devkitpro-pacman" -o /tmp/devkitpro-pacman.deb || \
+          wget -U "Mozilla/5.0 (X11; Linux x86_64)" -O /tmp/devkitpro-pacman.deb "https://apt.devkitpro.org/install-devkitpro-pacman"
           sudo apt-get install -y /tmp/devkitpro-pacman.deb || sudo dpkg -i /tmp/devkitpro-pacman.deb
           sudo apt-get install -f -y
 
