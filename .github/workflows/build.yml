@@ -19,9 +19,75 @@ jobs:
             sudo ln -sf "$tool" "/opt/devkitpro/devkitARM/bin/$(basename "$tool")"
           done
 
+          cat << 'EOF' > /tmp/gba_crt0.s
+          .section .gba_header, "ax"
+          .arm
+          .global _start
+          _start:
+              b start_vector
+              .space 0xBC
+
+          .text
+          .arm
+          .global start_vector
+          start_vector:
+              mov r0, #0x12
+              msr cpsr_c, r0
+              ldr sp, =0x03007FA0
+              mov r0, #0x1F
+              msr cpsr_c, r0
+              ldr sp, =0x03007F00
+
+              ldr r0, =__bss_start__
+              ldr r1, =__bss_end__
+              mov r2, #0
+          bss_loop:
+              cmp r0, r1
+              strlt r2, [r0], #4
+              blt bss_loop
+
+              ldr r0, =main
+              bx r0
+          loop_forever:
+              b loop_forever
+          EOF
+
+          cat << 'EOF' > /tmp/gba_cart.ld
+          ENTRY(_start)
+          MEMORY
+          {
+            ewram (rwx) : ORIGIN = 0x02000000, LENGTH = 256K
+            iwram (rwx) : ORIGIN = 0x03000000, LENGTH = 32K
+            rom (rx)    : ORIGIN = 0x08000000, LENGTH = 32M
+          }
+          SECTIONS
+          {
+            .gba_header 0x08000000 : {
+              KEEP(*(.gba_header))
+            } > rom
+            .text 0x080000C0 : {
+              *(.text*)
+              *(.rodata*)
+            } > rom
+            .data : {
+              __data_start__ = .;
+              *(.data*)
+              __data_end__ = .;
+            } > ewram AT > rom
+            .bss (NOLOAD) : {
+              . = ALIGN(4);
+              __bss_start__ = .;
+              *(.bss*)
+              *(COMMON)
+              . = ALIGN(4);
+              __bss_end__ = .;
+            } > iwram
+          }
+          EOF
+
           cat << 'EOF' | sudo tee /opt/devkitpro/tools/bin/gbafix > /dev/null
           #!/usr/bin/env python3
-          import sys, struct
+          import sys
 
           if len(sys.argv) < 2:
               sys.exit(1)
@@ -29,12 +95,8 @@ jobs:
           path = sys.argv[1]
           with open(path, "r+b") as f:
               data = bytearray(f.read())
-              if len(data) < 0x200:
-                  data.extend(b"\x00" * (0x200 - len(data)))
-
-              data[0:4] = struct.pack("<I", 0xEA00002E)
-              if data[0xC0:0xC4] == b"\x00\x00\x00\x00":
-                  data[0xC0:0xC4] = struct.pack("<I", 0xEAFFFFFE)
+              if len(data) < 0xC0:
+                  data.extend(b"\x00" * (0xC0 - len(data)))
 
               data[0xA0:0xAC] = b"CRONACHE\x00\x00\x00\x00"
               data[0xAC:0xB0] = b"ACSE"
@@ -55,12 +117,6 @@ jobs:
           cat << 'EOF' > /tmp/syscalls_gba.c
           #include <sys/stat.h>
           #include <errno.h>
-
-          __attribute__((weak)) int main(void) {
-            while (1) {}
-            return 0;
-          }
-
           int _close(int file) { (void)file; errno = EBADF; return -1; }
           int _lseek(int file, int ptr, int dir) { (void)file; (void)ptr; (void)dir; return 0; }
           int _read(int file, char *ptr, int len) { (void)file; (void)ptr; (void)len; return 0; }
@@ -81,30 +137,16 @@ jobs:
           }
           EOF
 
+          arm-none-eabi-gcc -mcpu=arm7tdmi -c /tmp/gba_crt0.s -o /opt/devkitpro/libtonc/lib/gba_crt0.o
           arm-none-eabi-gcc -mthumb -mthumb-interwork -mcpu=arm7tdmi -c /tmp/syscalls_gba.c -o /tmp/syscalls_gba.o
           arm-none-eabi-ar rcs /opt/devkitpro/libtonc/lib/libtonc.a /tmp/syscalls_gba.o
           arm-none-eabi-ar rcs /opt/devkitpro/libtonc/lib/libnosys.a /tmp/syscalls_gba.o
-
-          for dir in $(arm-none-eabi-gcc -mthumb -mthumb-interwork -mcpu=arm7tdmi -print-search-dirs | sed -n 's/^libraries: =//p' | tr ':' '\n'); do
-            if [ -n "$dir" ]; then
-              sudo mkdir -p "$dir"
-              sudo cp /opt/devkitpro/libtonc/lib/libnosys.a "$dir/libnosys.a"
-              sudo cp /tmp/syscalls_gba.o "$dir/syscalls_gba.o"
-            fi
-          done
-
-          for multidir in /usr/lib/arm-none-eabi/lib/thumb/nofp /usr/lib/gcc/arm-none-eabi/*/thumb/nofp; do
-            if [ -d "$multidir" ]; then
-              sudo cp /opt/devkitpro/libtonc/lib/libnosys.a "$multidir/libnosys.a"
-            fi
-          done
 
       - name: Build ROM
         run: |
           export DEVKITPRO=/opt/devkitpro
           export DEVKITARM=/opt/devkitpro/devkitARM
-          export LIBRARY_PATH=/opt/devkitpro/devkitARM/arm-none-eabi/lib:/opt/devkitpro/libtonc/lib
-          make LDFLAGS="-L/opt/devkitpro/libtonc/lib -Wl,--start-group -ltonc -lnosys -lc -lm -Wl,--end-group"
+          make LDFLAGS="-nostartfiles -T /tmp/gba_cart.ld /opt/devkitpro/libtonc/lib/gba_crt0.o -L/opt/devkitpro/libtonc/lib -Wl,--start-group -ltonc -lnosys -lc -lm -Wl,--end-group"
 
       - name: Upload GBA ROM artifact
         uses: actions/upload-artifact@v4
