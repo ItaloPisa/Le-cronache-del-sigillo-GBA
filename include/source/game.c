@@ -128,3 +128,19 @@ void dialog_show(const char *speaker, const char *line1, const char *line2) {
         }
     }
 }
+int main(void) {
+    irq_init(NULL);
+    irq_add(II_VBLANK, NULL);
+    irq_enable(II_VBLANK);
+
+    REG_DISPCNT = DCNT_MODE0 | DCNT_BG0;
+    tte_init_se_default(0, BG_CBB(0) | BG_SBB(31));
+
+    game_init_new();
+    dialog_show("Darius", "Le Cronache del Sigillo", "hanno inizio...");
+
+    while (1) {
+        VBlankIntrWait();
+    }
+}
+
