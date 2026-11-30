@@ -143,4 +143,25 @@ int main(void) {
         VBlankIntrWait();
     }
 }
+int main(void) {
+    *(volatile u16*)0x04000000 = 0x0403;
+
+    volatile u16 *vram = (volatile u16*)0x06000000;
+    for (int y = 0; y < 160; y++) {
+        for (int x = 0; x < 240; x++) {
+            if (y >= 100 && y <= 152 && x >= 10 && x <= 230) {
+                vram[y * 240 + x] = RGB15(4, 6, 14);
+            } else {
+                vram[y * 240 + x] = RGB15(2, 10, 22);
+            }
+        }
+    }
+
+    game_init_new();
+
+    while (1) {
+        while ((*(volatile u16*)0x04000006) >= 160) {}
+        while ((*(volatile u16*)0x04000006) < 160) {}
+    }
+}
 
